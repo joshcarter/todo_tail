@@ -66,9 +66,11 @@ fn run(terminal: &mut ratatui::DefaultTerminal, root: PathBuf) -> Result<(), Box
         if event::poll(TICK)? {
             handle_event(&mut app, event::read()?);
         }
-        if drain_file_events(&rx) {
+        let mut watcher_errors: Vec<String> = Vec::new();
+        if drain_file_events(&rx, &mut watcher_errors) {
             app.reload();
         }
+        app.snapshot.notes.extend(watcher_errors);
     }
     Ok(())
 }
@@ -88,18 +90,22 @@ fn handle_event(app: &mut App, ev: Event) {
 }
 
 /// Drain all pending watcher messages without blocking. Returns true if any of
-/// them touched a file we render, meaning a reload is warranted.
-fn drain_file_events(rx: &Receiver<notify::Result<notify::Event>>) -> bool {
+/// them touched a file we render, meaning a reload is warranted. Watcher errors
+/// are collected into `notes` so they surface in the footer.
+fn drain_file_events(rx: &Receiver<notify::Result<notify::Event>>, notes: &mut Vec<String>) -> bool {
     let mut relevant = false;
     while let Ok(res) = rx.try_recv() {
-        if let Ok(ev) = res {
-            for path in &ev.paths {
-                if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-                    if parse::is_relevant(name) {
-                        relevant = true;
+        match res {
+            Ok(ev) => {
+                for path in &ev.paths {
+                    if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+                        if parse::is_relevant(name) {
+                            relevant = true;
+                        }
                     }
                 }
             }
+            Err(e) => notes.push(format!("watcher error: {e}")),
         }
     }
     relevant

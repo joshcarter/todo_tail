@@ -5,5 +5,5 @@ edition = "2021"
 description = "tail -f for /refine TODO files: a split-pane TUI showing critical, backlog, and recently-finished items."
 
 [dependencies]
-ratatui = "0.30"
+ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 notify = "8.2"

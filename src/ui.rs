@@ -43,12 +43,9 @@ pub fn draw(frame: &mut Frame, app: &App) {
 }
 
 fn draw_critical(frame: &mut Frame, area: Rect, snap: &Snapshot) {
-    let title = if snap.help_needed_count() > 0 {
-        format!(
-            " CRITICAL — {} open, {} ⚠ blocked ",
-            snap.critical_count(),
-            snap.help_needed_count()
-        )
+    let blocked = snap.help_needed_count();
+    let title = if blocked > 0 {
+        format!(" CRITICAL — {} open, {} ⚠ blocked ", snap.critical_count(), blocked)
     } else {
         format!(" CRITICAL — {} open ", snap.critical_count())
     };
@@ -71,13 +68,10 @@ fn draw_done(frame: &mut Frame, area: Rect, snap: &Snapshot) {
     let mut lines: Vec<Line> = Vec::new();
     for group in &snap.done {
         if !group.date.is_empty() {
-            // Dated DONE.md sections are dim gray; the synthetic "not yet swept"
-            // group (a non-date label) is highlighted as pending action.
-            let is_date = group.date.as_bytes().first().is_some_and(u8::is_ascii_digit);
-            let style = if is_date {
-                Style::new().fg(Color::DarkGray).add_modifier(Modifier::BOLD)
-            } else {
+            let style = if group.is_synthetic {
                 Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+            } else {
+                Style::new().fg(Color::DarkGray).add_modifier(Modifier::BOLD)
             };
             lines.push(Line::from(Span::styled(group.date.clone(), style)));
         }

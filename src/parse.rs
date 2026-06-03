@@ -20,7 +20,8 @@ const DONE_FILE: &str = "DONE.md";
 /// living in a TODO file — refine hasn't swept them to DONE.md yet.
 const UNSWEPT_LABEL: &str = "closed — not yet swept to DONE.md";
 
-/// Build a full snapshot by reading the watched files under `root`.
+/// Re-read project TODO/DONE files and reconstruct the current task state,
+/// separating open items (their own panes) from recently completed ones (done pane).
 pub fn snapshot(root: &Path) -> Snapshot {
     let mut snap = Snapshot::default();
     let help = help_needed_ids(root, &mut snap.notes);
@@ -54,7 +55,7 @@ pub fn snapshot(root: &Path) -> Snapshot {
 
     snap.done = read_done_groups(&root.join(DONE_FILE), &mut snap.notes);
     if !unswept.is_empty() {
-        snap.done.insert(0, DoneGroup { date: UNSWEPT_LABEL.to_string(), items: unswept });
+        snap.done.insert(0, DoneGroup { date: UNSWEPT_LABEL.to_string(), items: unswept, is_synthetic: true });
     }
     snap
 }
@@ -86,7 +87,9 @@ fn help_needed_ids(root: &Path, notes: &mut Vec<String>) -> HashSet<String> {
         let name = name.to_string_lossy();
         if let Some(rest) = name.strip_prefix("HELP_NEEDED-") {
             if let Some(id) = rest.strip_suffix(".md") {
-                ids.insert(id.to_string());
+                if !id.is_empty() {
+                    ids.insert(id.to_string());
+                }
             }
         }
     }
@@ -109,8 +112,8 @@ fn read_items(path: &Path, help: &HashSet<String>, notes: &mut Vec<String>) -> V
         .collect()
 }
 
-/// Read DONE.md and return completed items grouped by dated heading, newest
-/// group first (dates sort lexicographically, which matches chronological).
+/// Parse DONE.md into chronological groups of finished tasks, newest first.
+/// Dates sort lexicographically which matches chronological order (YYYY-MM-DD).
 fn read_done_groups(path: &Path, notes: &mut Vec<String>) -> Vec<DoneGroup> {
     let text = match read_optional(path, notes) {
         Some(t) => t,
@@ -120,7 +123,7 @@ fn read_done_groups(path: &Path, notes: &mut Vec<String>) -> Vec<DoneGroup> {
     let mut groups: Vec<DoneGroup> = Vec::new();
     for line in text.lines() {
         if let Some(date) = parse_heading_date(line) {
-            groups.push(DoneGroup { date, items: Vec::new() });
+            groups.push(DoneGroup { date, items: Vec::new(), is_synthetic: false });
         } else if let Some(item) = parse_checkbox(line) {
             if !item.done {
                 continue;
@@ -129,7 +132,7 @@ fn read_done_groups(path: &Path, notes: &mut Vec<String>) -> Vec<DoneGroup> {
                 Some(g) => g.items.push(item),
                 None => {
                     // Items before any dated heading: bucket them under "".
-                    groups.push(DoneGroup { date: String::new(), items: vec![item] });
+                    groups.push(DoneGroup { date: String::new(), items: vec![item], is_synthetic: false });
                 }
             }
         }
@@ -225,6 +228,10 @@ mod tests {
         assert!(done.done);
         assert_eq!(done.indent, 2);
         assert_eq!(done.id, "TD-2.a");
+        assert_eq!(done.text, "finished it");
+
+        // Uppercase [X] must also be recognised as done.
+        assert!(parse_checkbox("- [X] TD-3 upcase").unwrap().done);
     }
 
     #[test]
@@ -239,6 +246,8 @@ mod tests {
         let star = parse_checkbox("* [ ] TD-9").unwrap();
         assert_eq!(star.id, "TD-9");
         assert_eq!(star.text, "");
+        assert!(!star.done);
+        assert_eq!(star.indent, 0);
     }
 
     #[test]
@@ -271,8 +280,10 @@ mod tests {
         assert_eq!(snap.done[0].date, UNSWEPT_LABEL);
         let unswept_ids: Vec<&str> = snap.done[0].items.iter().map(|i| i.id.as_str()).collect();
         assert_eq!(unswept_ids, ["TD-2", "TD-3"]);
-        // The open scrap appears nowhere.
+        // The open scrap appears nowhere — not in done, not in critical, not in backlog.
         assert!(!unswept_ids.contains(&"TD-4"));
+        assert!(!snap.critical.iter().any(|i| i.id == "TD-4"));
+        assert_eq!(snap.backlog.len(), 0);
         // The dated DONE.md group still follows.
         assert_eq!(snap.done[1].date, "2026-06-01");
         assert_eq!(snap.done_count(), 3);
@@ -287,5 +298,11 @@ mod tests {
         assert!(parse_heading_date("# top level").is_none());
         assert!(looks_like_date("2026-06-03"));
         assert!(!looks_like_date("2026/06/03"));
+        assert!(!looks_like_date("2026-6-03"));   // wrong length
+        assert!(!looks_like_date("abcd-ef-gh"));  // non-digits
+        assert!(!looks_like_date(""));
+
+        // Fallback heading text is trimmed.
+        assert_eq!(parse_heading_date("##  padded  ").as_deref(), Some("padded"));
     }
 }

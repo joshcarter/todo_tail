@@ -105,3 +105,6 @@ The first version is display-only. Planned next:
 - Per-pane scrolling — mouse wheel, arrow keys (by line), Page Up/Down (by page)
 - Optional inclusion of context notes and completed sub-items
 - Configurable pane proportions
+- /review status
+- Status of other claude actions?
+- Git status

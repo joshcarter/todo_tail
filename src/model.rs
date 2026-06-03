@@ -19,13 +19,17 @@ pub struct Item {
     pub help_needed: bool,
 }
 
-/// Completed items grouped under one `## YYYY-MM-DD` heading in DONE.md.
+/// Completed items grouped under one `## YYYY-MM-DD` heading in DONE.md, or
+/// the synthetic group of items that are closed but not yet swept there.
 #[derive(Debug, Clone)]
 pub struct DoneGroup {
     /// The date string parsed from the heading (`YYYY-MM-DD`), or the raw
     /// heading text if no date was found.
     pub date: String,
     pub items: Vec<Item>,
+    /// True only for the synthetic "not yet swept" group built by `snapshot`;
+    /// false for every real group parsed from DONE.md.
+    pub is_synthetic: bool,
 }
 
 /// Everything the three panels need for one render.

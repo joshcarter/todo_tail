@@ -1,0 +1,9 @@
+[package]
+name = "todo_tail"
+version = "0.1.0"
+edition = "2021"
+description = "tail -f for /refine TODO files: a split-pane TUI showing critical, backlog, and recently-finished items."
+
+[dependencies]
+ratatui = "0.30"
+notify = "8.2"
